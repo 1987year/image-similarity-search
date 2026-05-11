@@ -6,7 +6,7 @@ DATA_DIR = os.path.join(ROOT_DIR, "data")
 MILVUS_DIR = os.path.join(ROOT_DIR, "milvus_data")
 MODEL_DIR = os.path.join(ROOT_DIR, "models")
 
-# ===== 向量存储配置（ChromaDB 持久化） =====
+# ===== 向量存储配置（Milvus Lite 持久化） =====
 COLLECTION_NAME = "image_vectors"
 VECTOR_DIM = 512
 

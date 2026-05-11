@@ -131,7 +131,7 @@ def main():
 
     # ---- 主区域 ----
     st.title("图片相似度检索系统")
-    st.caption("基于 CLIP + ChromaDB — 本地运行，数据安全")
+    st.caption("基于 CLIP + Milvus Lite — 本地运行，数据安全")
 
     results = st.session_state.get("results")
     if results is None:

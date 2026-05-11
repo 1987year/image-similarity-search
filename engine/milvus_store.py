@@ -1,41 +1,84 @@
 """
-向量存储 — ChromaDB 持久化封装。
-余弦相似度检索，数据自动持久化到磁盘，重启不丢失。
+向量存储 — Milvus Lite 封装。
+自动管理嵌入式 Milvus 服务生命周期与集合。
 """
 import os
 import numpy as np
-import chromadb
-from chromadb.config import Settings
-from chromadb.errors import NotFoundError
+from milvus import default_server
+from pymilvus import (
+    connections, Collection, FieldSchema,
+    CollectionSchema, DataType, utility,
+)
 from config import MILVUS_DIR, COLLECTION_NAME, VECTOR_DIM
 
 
 class VectorStore:
-    """向量存储封装（ChromaDB 持久化）。"""
-
     def __init__(self):
         os.makedirs(MILVUS_DIR, exist_ok=True)
-        self._client = chromadb.PersistentClient(
-            path=MILVUS_DIR,
-            settings=Settings(anonymized_telemetry=False),
-        )
+        self._start_server()
+        self._connect()
         self.collection = self._ensure_collection()
 
-    def _ensure_collection(self):
-        """获取或创建集合（余弦距离 + 512 维）。"""
+    # ---- 生命周期 ----
+
+    def _start_server(self):
+        default_server.cleanup = False
+        default_server.data_path = MILVUS_DIR
         try:
-            return self._client.get_collection(COLLECTION_NAME)
-        except NotFoundError:
-            return self._client.create_collection(
-                name=COLLECTION_NAME,
-                metadata={"hnsw:space": "cosine"},
+            default_server.start()
+        except RuntimeError:
+            pass
+
+    def _connect(self):
+        connections.connect(
+            alias="default",
+            host="127.0.0.1",
+            port=default_server.listen_port,
+        )
+
+    def close(self):
+        connections.disconnect("default")
+
+    # ---- 集合管理 ----
+
+    def _ensure_collection(self) -> Collection:
+        if utility.has_collection(COLLECTION_NAME):
+            collection = Collection(COLLECTION_NAME)
+        else:
+            fields = [
+                FieldSchema(name="id", dtype=DataType.INT64, is_primary=True, auto_id=True),
+                FieldSchema(name="vector", dtype=DataType.FLOAT_VECTOR, dim=VECTOR_DIM),
+                FieldSchema(name="image_path", dtype=DataType.VARCHAR, max_length=1000),
+                FieldSchema(name="filename", dtype=DataType.VARCHAR, max_length=255),
+                FieldSchema(name="width", dtype=DataType.INT64),
+                FieldSchema(name="height", dtype=DataType.INT64),
+                FieldSchema(name="file_size", dtype=DataType.INT64),
+            ]
+            schema = CollectionSchema(fields, description="图片向量检索库")
+            collection = Collection(COLLECTION_NAME, schema)
+            collection.create_index(
+                field_name="vector",
+                index_params={
+                    "metric_type": "IP",
+                    "index_type": "IVF_FLAT",
+                    "params": {"nlist": 128},
+                },
             )
+        collection.load()
+        return collection
+
+    def drop(self):
+        name = self.collection.name
+        self.collection.release()
+        utility.drop_collection(name)
+        self.collection = self._ensure_collection()
 
     # ---- 属性 ----
 
     @property
     def count(self) -> int:
-        return self.collection.count()
+        self.collection.flush()
+        return self.collection.num_entities
 
     @property
     def is_ready(self) -> bool:
@@ -44,53 +87,42 @@ class VectorStore:
     # ---- 数据操作 ----
 
     def insert(self, vectors: np.ndarray, metadatas: list[dict]) -> int:
-        """写入向量与元数据，自动分配 ID。"""
-        ids = [str(i) for i in range(self.count, self.count + len(vectors))]
-        self.collection.add(
-            embeddings=vectors.tolist(),
-            ids=ids,
-            metadatas=metadatas,
-        )
+        self.collection.insert([
+            vectors,
+            [m["image_path"] for m in metadatas],
+            [m["filename"] for m in metadatas],
+            [m.get("width", 0) for m in metadatas],
+            [m.get("height", 0) for m in metadatas],
+            [m.get("file_size", 0) for m in metadatas],
+        ])
+        self.collection.flush()
         return len(vectors)
 
     def search(self, query_vector: np.ndarray, top_k: int = 10,
                min_score: float = 0.0) -> list[dict]:
-        """
-        余弦相似度检索。
-        ChromaDB 返回的 distance 范围 [0, 2]，转为相似度 score = 1 - distance/2。
-        """
-        if self.count == 0:
+        if self.collection.num_entities == 0:
             return []
 
-        results = self.collection.query(
-            query_embeddings=[query_vector.tolist()],
-            n_results=top_k,
-            include=["metadatas", "distances"],
+        self.collection.load()
+        results = self.collection.search(
+            data=[query_vector],
+            anns_field="vector",
+            param={"metric_type": "IP", "params": {"nprobe": 10}},
+            limit=top_k,
+            output_fields=["image_path", "filename", "width", "height", "file_size"],
         )
 
         hits = []
-        for dist, meta in zip(
-            results["distances"][0],
-            results["metadatas"][0],
-        ):
-            # cosine distance → similarity score
-            score = 1.0 - dist / 2.0
-            if score < min_score:
+        for hit in results[0]:
+            if hit.score < min_score:
                 continue
             hits.append({
-                "score": round(score, 4),
-                "image_path": meta.get("image_path", ""),
-                "filename": meta.get("filename", ""),
-                "width": meta.get("width", 0),
-                "height": meta.get("height", 0),
-                "file_size": meta.get("file_size", 0),
+                "id": hit.id,
+                "score": round(hit.score, 4),
+                "image_path": hit.entity.get("image_path"),
+                "filename": hit.entity.get("filename"),
+                "width": hit.entity.get("width"),
+                "height": hit.entity.get("height"),
+                "file_size": hit.entity.get("file_size"),
             })
         return hits
-
-    def drop(self):
-        """清空向量库。"""
-        self._client.delete_collection(COLLECTION_NAME)
-        self.collection = self._ensure_collection()
-
-    def close(self):
-        pass
