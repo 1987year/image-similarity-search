@@ -1,27 +1,22 @@
 @echo off
-chcp 65001 >nul
 cd /d "%~dp0"
 
 echo ================================
-echo   图片相似度检索系统
+echo   Image Similarity Search
 echo ================================
 echo.
-echo 首次启动会自动下载 CLIP 模型（约 350MB），请耐心等待
-echo 如果提示输入邮箱，直接按回车跳过即可
+echo First run will download CLIP model (~350MB)
+echo If prompted for email, just press Enter
 echo.
-echo 启动后请访问: http://localhost:8501
-echo 关闭此窗口即可停止服务
+echo Open http://localhost:8501 in browser
+echo Close this window to stop the server
 echo.
 
-REM 依次尝试 python / py / python3
 python -m streamlit run app.py
 if %ERRORLEVEL% NEQ 0 (
     py -m streamlit run app.py
 )
-if %ERRORLEVEL% NEQ 0 (
-    python3 -m streamlit run app.py
-)
 
 echo.
-echo 服务已停止，按任意键关闭...
+echo Server stopped.
 pause >nul
