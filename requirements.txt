@@ -1,0 +1,8 @@
+streamlit>=1.28
+pillow>=10.0
+transformers>=4.35
+open_clip_torch>=2.24
+torch>=2.0
+faiss-cpu>=1.9
+numpy>=1.24
+pyinstaller>=6.0
