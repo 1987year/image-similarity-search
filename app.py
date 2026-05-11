@@ -1,12 +1,12 @@
 """
 图片相似度检索系统 — Streamlit 主入口。
-CLIP 提取特征 → Milvus Lite 向量检索。
+CLIP 提取特征 → ChromaDB 向量检索。
 """
 import os
 import streamlit as st
 from PIL import Image
 from engine.embedder import ClipEmbedder
-from engine.milvus_store import MilvusStore
+from engine.milvus_store import VectorStore
 from config import SUPPORTED_EXTENSIONS, DEFAULT_TOP_K, MAX_TOP_K, BATCH_SIZE
 
 st.set_page_config(page_title="图片相似度检索系统", layout="wide")
@@ -21,7 +21,7 @@ def get_embedder():
 
 @st.cache_resource
 def get_store():
-    return MilvusStore()
+    return VectorStore()
 
 
 # ===== 工具函数 =====
@@ -131,7 +131,7 @@ def main():
 
     # ---- 主区域 ----
     st.title("图片相似度检索系统")
-    st.caption("基于 CLIP + Milvus Lite — 本地运行，数据安全")
+    st.caption("基于 CLIP + ChromaDB — 本地运行，数据安全")
 
     results = st.session_state.get("results")
     if results is None:

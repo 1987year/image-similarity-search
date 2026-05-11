@@ -10,8 +10,8 @@ from chromadb.errors import NotFoundError
 from config import MILVUS_DIR, COLLECTION_NAME, VECTOR_DIM
 
 
-class MilvusStore:
-    """向量存储封装，接口保持与 Milvus 一致。"""
+class VectorStore:
+    """向量存储封装（ChromaDB 持久化）。"""
 
     def __init__(self):
         os.makedirs(MILVUS_DIR, exist_ok=True)

@@ -33,6 +33,8 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+或者双击 `start.bat` 一键启动。
+
 浏览器打开 `http://localhost:8501`。
 
 ## 使用
