@@ -13,6 +13,15 @@ echo 启动后请访问: http://localhost:8501
 echo 关闭此窗口即可停止服务
 echo.
 
+REM 依次尝试 python / py / python3
 python -m streamlit run app.py
+if %ERRORLEVEL% NEQ 0 (
+    py -m streamlit run app.py
+)
+if %ERRORLEVEL% NEQ 0 (
+    python3 -m streamlit run app.py
+)
 
-pause
+echo.
+echo 服务已停止，按任意键关闭...
+pause >nul
